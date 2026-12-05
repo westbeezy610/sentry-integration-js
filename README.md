@@ -407,6 +407,13 @@ Afterward build your application (`npm run build`) and start it locally (`npm ru
 - [Remix](docs/guides/remix.md)
 - [Nuxt](docs/guides/nuxt.md)
 
+Strategy and project direction:
+
+- [Platform architecture](docs/PLATFORM.md) - from integration to vendor-neutral platform
+- [Supabase Insights](docs/INSIGHTS.md) - the aggregation layer and hosted product plan
+- [Strategy](docs/STRATEGY.md) - positioning vs Sentry's built-in integration, monetization ladder, open questions
+- [Roadmap](docs/ROADMAP.md)
+
 ## Support & sponsorship
 
 This package is maintained as community open source. Support channels:
