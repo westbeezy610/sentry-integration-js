@@ -1,6 +1,6 @@
 {
   "name": "@supabase/sentry-js-integration",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Supabase integration for Sentry JavaScript SDK",
   "license": "MIT",
   "homepage": "https://github.com/supabase-community/sentry-integration-js",
@@ -27,6 +27,12 @@
     "common.js",
     "domains.js",
     "insights.js",
+<<<<<<< HEAD
+=======
+    "taxonomy.js",
+    "gate.js",
+    "mcp.js",
+>>>>>>> 2c44b7c (feat: agent-native telemetry - MCP server, error taxonomy, N+1 detection, CI gate)
     "v7.js",
     "v8.js",
     "bin"
@@ -60,7 +66,14 @@
           "tests/**/*.js",
           "common.js",
           "domains.js",
+<<<<<<< HEAD
           "insights.js"
+=======
+          "insights.js",
+          "taxonomy.js",
+          "gate.js",
+          "mcp.js"
+>>>>>>> 2c44b7c (feat: agent-native telemetry - MCP server, error taxonomy, N+1 detection, CI gate)
         ],
         "env": {
           "node": true,
@@ -70,6 +83,12 @@
     ]
   },
   "bin": {
+<<<<<<< HEAD
     "supabase-sentry-doctor": "./bin/supabase-sentry-doctor.mjs"
+=======
+    "supabase-sentry-doctor": "./bin/supabase-sentry-doctor.mjs",
+    "supabase-observability-gate": "./bin/supabase-observability-gate.mjs",
+    "supabase-observability-mcp": "./bin/supabase-observability-mcp.mjs"
+>>>>>>> 2c44b7c (feat: agent-native telemetry - MCP server, error taxonomy, N+1 detection, CI gate)
   }
 }

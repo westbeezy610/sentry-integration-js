@@ -84,9 +84,7 @@ function detectSentrySdk(dependencies = {}, devDependencies = {}) {
   return { found: true, major, packages: pkgs.map(([name]) => name) };
 }
 
-async function run() {
-  const args = parseArgs(process.argv.slice(2));
-
+async function run(args = parseArgs(process.argv.slice(2))) {
   const findings = [];
   const add = (severity, id, message, fix) =>
     findings.push({ severity, id, message, ...(fix ? { fix } : {}) });
@@ -244,6 +242,19 @@ async function run() {
 function finish(args, findings, integrationFiles) {
   const blockers = findings.filter((f) => f.severity !== "info");
 
+  // `silent` mode (used by the MCP server) returns the report without
+  // printing - stdout belongs to the JSON-RPC protocol there.
+  if (!args.silent) {
+    printReport(args, findings, integrationFiles, blockers);
+  }
+
+  if (args.strict && blockers.length > 0) {
+    process.exitCode = 1;
+  }
+  return { findings, integrationFiles, blockers: blockers.length };
+}
+
+function printReport(args, findings, integrationFiles, blockers) {
   if (args.json) {
     console.log(
       JSON.stringify(
@@ -252,36 +263,32 @@ function finish(args, findings, integrationFiles) {
         2
       )
     );
-  } else {
-    const icons = { error: "✖", warn: "▲", info: "ℹ" };
-    console.log(`\n  supabase-sentry-doctor — ${args.cwd}\n`);
-    if (integrationFiles.length) {
-      console.log(
-        `  Supabase integration found in: ${integrationFiles.slice(0, 5).join(", ")}${integrationFiles.length > 5 ? ` (+${integrationFiles.length - 5} more)` : ""}\n`
-      );
-    }
-    if (!findings.length) {
-      console.log("  ✔ No findings. Your Supabase + Sentry wiring looks clean.\n");
-    }
-    for (const f of findings) {
-      console.log(`  ${icons[f.severity]} [${f.severity}] ${f.id}`);
-      console.log(`     ${f.message}`);
-      if (f.fix) {
-        console.log(`     ↳ Fix: ${f.fix}`);
-      }
-      console.log();
-    }
-    const errorCount = findings.filter((f) => f.severity === "error").length;
-    const warnCount = findings.filter((f) => f.severity === "warn").length;
-    console.log(
-      `  ${findings.length} finding(s): ${errorCount} error(s), ${warnCount} warning(s), ${findings.length - errorCount - warnCount} info\n`
-    );
+    return;
   }
 
-  if (args.strict && blockers.length > 0) {
-    process.exitCode = 1;
+  const icons = { error: "\u2716", warn: "\u25B2", info: "\u2139" };
+  console.log(`\n  supabase-sentry-doctor \u2014 ${args.cwd}\n`);
+  if (integrationFiles.length) {
+    console.log(
+      `  Supabase integration found in: ${integrationFiles.slice(0, 5).join(", ")}${integrationFiles.length > 5 ? ` (+${integrationFiles.length - 5} more)` : ""}\n`
+    );
   }
-  return { findings, integrationFiles };
+  if (!findings.length) {
+    console.log("  \u2714 No findings. Your Supabase + Sentry wiring looks clean.\n");
+  }
+  for (const f of findings) {
+    console.log(`  ${icons[f.severity]} [${f.severity}] ${f.id}`);
+    console.log(`     ${f.message}`);
+    if (f.fix) {
+      console.log(`     \u21B3 Fix: ${f.fix}`);
+    }
+    console.log();
+  }
+  const errorCount = findings.filter((f) => f.severity === "error").length;
+  const warnCount = findings.filter((f) => f.severity === "warn").length;
+  console.log(
+    `  ${findings.length} finding(s): ${errorCount} error(s), ${warnCount} warning(s), ${findings.length - errorCount - warnCount} info\n`
+  );
 }
 
 // Run when executed directly (not when imported by tests)

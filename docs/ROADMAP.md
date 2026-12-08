@@ -16,11 +16,14 @@ Status legend: ✅ shipped in this branch · 🚧 next · 💭 exploring
 - ✅ Framework guides (Next.js, SvelteKit, Remix, Nuxt)
 - ✅ Double-instrumentation guard (init-time + per-request coexistence)
 
-## 0.5 - Insights depth
+## 0.5 - Insights depth & agent integrations (this branch, continuing)
 
-- 🚧 Carry Sentry `trace_id` into insight records → per-transaction N+1 detection
+- ✅ Supabase-native error taxonomy (`classifySupabaseError`, `error.taxonomy`, `issues` in snapshots)
+- ✅ Trace-correlated N+1 detection (`db.repeats` in snapshots)
+- ✅ CI regression gate (`npx supabase-observability-gate`, `compareInsightSnapshots`)
+- ✅ MCP server for AI coding agents (`npx supabase-observability-mcp`) - see docs/AGENT-INTEGRATIONS.md
+- 🚧 OTLP/JSON sink (export captured spans to any OpenTelemetry collector: Datadog, Honeycomb, Grafana)
 - 🚧 `spans: "minimal" | "standard" | "full"` cost presets
-- 🚧 RLS failure taxonomy for PostgREST 4xx error groups
 - 🚅 Type-level compat tests for supabase-js 2.40+/Sentry 8.x/9.x pairs
 
 ## 1.0 - Stability contract

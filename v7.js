@@ -18,8 +18,19 @@ import {
   instrumentStorageClient,
 } from "./domains.js";
 import { createInsightsCollector } from "./insights.js";
+import { classifySupabaseError } from "./taxonomy.js";
 
 const patchedProtos = new WeakSet();
+
+// Sentry v7 exposes the active trace id on the transaction in scope.
+// Optional by design: insights correlation must never be load-bearing.
+function getV7TraceId(getCurrentHub) {
+  try {
+    return getCurrentHub().getScope()?.getTransaction()?.traceId;
+  } catch {
+    return undefined;
+  }
+}
 
 export class SupabaseIntegration {
   static id = "SupabaseIntegration";
@@ -130,6 +141,9 @@ export class SupabaseIntegration {
       },
       recordInsight(entry) {
         insights?.record(entry);
+      },
+      getTraceId() {
+        return getV7TraceId(getCurrentHub);
       },
     };
   }
@@ -468,6 +482,10 @@ export class SupabaseIntegration {
                   if (res.error.details) {
                     err.details = res.error.details;
                   }
+                  const taxonomy = classifySupabaseError(res.error);
+                  if (taxonomy) {
+                    err.taxonomy = taxonomy;
+                  }
 
                   const supabaseContext = {};
                   if (query.length) {
@@ -519,6 +537,10 @@ export class SupabaseIntegration {
                   operation,
                   ok: !res.error,
                   durationMs: Date.now() - startedAt,
+                  errorCategory: res.error
+                    ? classifySupabaseError(res.error)?.category
+                    : undefined,
+                  traceId: getV7TraceId(getCurrentHub),
                 });
 
                 return res;
@@ -533,6 +555,7 @@ export class SupabaseIntegration {
                   operation,
                   ok: false,
                   durationMs: Date.now() - startedAt,
+                  traceId: getV7TraceId(getCurrentHub),
                 });
 
                 throw err;

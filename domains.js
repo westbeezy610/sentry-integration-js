@@ -6,6 +6,7 @@ import {
   DEFAULT_STORAGE_METHODS,
   resolveEnabledMethods,
 } from "./common.js";
+import { classifySupabaseError } from "./taxonomy.js";
 
 /**
  * Shared instrumentation for everything beyond PostgREST queries: auth
@@ -45,11 +46,12 @@ function captureOutcome(result, meta, capture, options) {
         res && typeof res === "object" && !Array.isArray(res)
           ? res.error
           : undefined;
+      const taxonomy = error ? classifySupabaseError(error) : null;
 
       capture.endSpan(meta.span, !error, error?.message);
 
       if (error && options.errors) {
-        capture.captureException(toError(error), meta.context);
+        capture.captureException(toError(error, taxonomy), meta.context);
       }
 
       if (options.breadcrumbs && meta.breadcrumb) {
@@ -65,6 +67,8 @@ function captureOutcome(result, meta, capture, options) {
           ...meta.insight,
           ok: !error,
           durationMs: now() - startedAt,
+          errorCategory: taxonomy?.category,
+          traceId: capture.getTraceId?.(),
         });
       }
 
@@ -78,6 +82,7 @@ function captureOutcome(result, meta, capture, options) {
           ...meta.insight,
           ok: false,
           durationMs: now() - startedAt,
+          traceId: capture.getTraceId?.(),
         });
       }
 
@@ -87,7 +92,7 @@ function captureOutcome(result, meta, capture, options) {
   );
 }
 
-function toError(sdkError) {
+function toError(sdkError, taxonomy) {
   const err = new Error(sdkError.message ?? "Unknown Supabase error");
   if (sdkError.code) {
     err.code = sdkError.code;
@@ -97,6 +102,9 @@ function toError(sdkError) {
   }
   if (sdkError.status) {
     err.status = sdkError.status;
+  }
+  if (taxonomy) {
+    err.taxonomy = taxonomy;
   }
   return err;
 }
@@ -449,6 +457,7 @@ export function instrumentRealtimeChannel(channel, capture, options, dbg) {
               operation: "subscribe",
               ok,
               durationMs: now() - startedAt,
+              traceId: capture.getTraceId?.(),
             });
             return callback(status, err);
           }

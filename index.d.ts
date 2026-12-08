@@ -66,15 +66,30 @@ export type InsightsRecord = {
   operations: Record<string, number>;
 };
 
+export type InsightsIssue = {
+  category: string;
+  errors: number;
+  keys: Array<{ key: string; count: number }>;
+};
+
+export type InsightsRepeat = {
+  key: string;
+  calls: number;
+  maxInTrace: number;
+  /** true when maxInTrace >= 6 - a likely N+1 query pattern */
+  n1: boolean;
+};
+
 export type InsightsSnapshot = {
   startedAt: string;
   capturedAt: string;
   totals: { calls: number; errors: number; durationMs: number };
-  db: { tables: InsightsRecord[]; slowest: InsightsRecord[] };
+  db: { tables: InsightsRecord[]; slowest: InsightsRecord[]; repeats: InsightsRepeat[] };
   auth: { methods: InsightsRecord[] };
   storage: { buckets: InsightsRecord[] };
   functions: { invocations: InsightsRecord[] };
   realtime: { channels: InsightsRecord[] };
+  issues: InsightsIssue[];
 };
 
 type IntegrationOptions = {
@@ -208,6 +223,41 @@ export function flushSupabaseInsights(
 
 /** Clears all collected insights. */
 export function resetSupabaseInsights(): void;
+
+export type SupabaseErrorTaxonomy = {
+  category: string;
+  title: string;
+  hint: string;
+  severity: "error" | "warning";
+  actionable: boolean;
+  docUrl: string;
+};
+
+/**
+Classifies a Supabase error (PostgREST/Postgres/GoTrue/storage) into a stable, Supabase-native taxonomy with an actionable fix hint and documentation URL. Returns `null` when the error matches no known pattern.
+
+Captured errors carry this automatically as `error.taxonomy` when a specific pattern matches, and insights aggregate categories under `issues`.
+*/
+export function classifySupabaseError(
+  error: { code?: string; message?: string; details?: string; status?: number }
+): SupabaseErrorTaxonomy | null;
+
+/** The stable list of taxonomy categories (part of the data contract). */
+export const TAXONOMY_CATEGORIES: string[];
+
+/**
+Compares two insights snapshots for CI regression gating: p95 latency increases, error-count regressions, new failing keys, and error-taxonomy growth.
+*/
+export function compareInsightSnapshots(
+  baseline: InsightsSnapshot,
+  current: InsightsSnapshot,
+  options?: { p95IncreasePct?: number; minCalls?: number }
+): {
+  ok: boolean;
+  regressions: Array<Record<string, unknown>>;
+  newIssues: Array<Record<string, unknown>>;
+  summary: Record<string, unknown>;
+};
 
 export type Payload = {
   method: "GET" | "HEAD" | "POST" | "PATCH" | "DELETE";

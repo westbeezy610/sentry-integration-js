@@ -24,6 +24,12 @@ export function getSentryMock() {
   const captureException = mock.fn();
   const addBreadcrumb = mock.fn();
   const captureEvent = mock.fn();
+<<<<<<< HEAD
+=======
+  const getCurrentScope = mock.fn(() => ({
+    getTraceId: () => "mock-trace",
+  }));
+>>>>>>> 2c44b7c (feat: agent-native telemetry - MCP server, error taxonomy, N+1 detection, CI gate)
 
   return {
     setAttribute,
@@ -33,6 +39,10 @@ export function getSentryMock() {
     captureException,
     addBreadcrumb,
     captureEvent,
+<<<<<<< HEAD
+=======
+    getCurrentScope,
+>>>>>>> 2c44b7c (feat: agent-native telemetry - MCP server, error taxonomy, N+1 detection, CI gate)
     SEMANTIC_ATTRIBUTE_SENTRY_ORIGIN: "origin",
     SEMANTIC_ATTRIBUTE_SENTRY_OP: "op",
   };

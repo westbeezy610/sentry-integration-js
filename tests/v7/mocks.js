@@ -31,6 +31,7 @@ export function initSentry(integration) {
     getScope: () => ({
       getTransaction: () => ({
         startChild,
+        traceId: "mock-trace",
       }),
     }),
   });

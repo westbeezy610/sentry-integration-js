@@ -204,6 +204,59 @@ npx supabase-sentry-doctor
 
 It scans your Sentry setup and reports duplicate-span misconfigurations, class-copy mismatch risks, missing error capture, and whether you should be on Sentry's built-in v9 integration instead.
 
+### AI agent integrations (MCP)
+
+This package ships a Model Context Protocol server that exposes its telemetry and diagnostics as tools for AI coding agents (Cursor, Claude Code, ...):
+
+```sh
+npx supabase-observability-mcp
+```
+
+Agents can pull the live insights snapshot, diagnose a project's wiring, classify any Supabase error into an actionable taxonomy, and gate snapshots for regressions - see [docs/AGENT-INTEGRATIONS.md](docs/AGENT-INTEGRATIONS.md).
+
+### Error taxonomy
+
+Captured errors are automatically classified when a known Supabase pattern matches (Postgres codes like `42501`, PGRST codes, GoTrue messages, storage errors), carrying `error.taxonomy` with a root-cause hint and documentation URL. Insights aggregate them under `issues`:
+
+```js
+{
+  issues: [
+    {
+      category: "rls_violation",
+      errors: 41,
+      keys: [{ key: "profiles", count: 38 }],
+    },
+  ],
+  db: {
+    repeats: [{ key: "orders", calls: 40, maxInTrace: 12, n1: true }],
+  },
+}
+```
+
+`db.repeats` flags same-table operations repeated within a single trace - your N+1 candidates. The taxonomy is also available programmatically:
+
+```js
+import { classifySupabaseError } from "@supabase/sentry-js-integration";
+
+classifySupabaseError({ code: "42501", message: "new row violates row-level security policy" });
+// { category: "rls_violation", title, hint, severity, actionable, docUrl }
+```
+
+### CI regression gate
+
+Make the insights contract load-bearing: snapshot before, snapshot after, gate.
+
+```sh
+npx supabase-observability-gate baseline.json current.json
+# exit 0 = no regressions, exit 1 = p95/error regressions or new failing keys
+```
+
+```js
+// produce snapshots via onFlush or programmatically:
+import { flushSupabaseInsights } from "@supabase/sentry-js-integration";
+const snapshot = flushSupabaseInsights(Sentry);
+```
+
 ### Which integration should I use?
 
 |                                                    | This package (`@supabase/sentry-js-integration`) | Sentry v9.14+ built-in |

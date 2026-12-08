@@ -18,11 +18,26 @@ import {
   instrumentStorageClient,
 } from "./domains.js";
 import { createInsightsCollector } from "./insights.js";
+import { classifySupabaseError } from "./taxonomy.js";
 
 // Module-level guard so that an init-time `supabaseIntegration` and
 // per-request `instrumentSupabaseClient` calls never double-wrap the same
 // prototype (which would emit duplicate spans).
 const patchedProtos = new WeakSet();
+
+// Sentry v8 exposes the active trace id through the current scope. Optional
+// by design: older SDK builds and test doubles may not implement it, and
+// insights correlation must never be load-bearing for instrumentation.
+function getTraceId(Sentry) {
+  try {
+    if (typeof Sentry?.getCurrentScope === "function") {
+      return Sentry.getCurrentScope()?.getTraceId?.();
+    }
+  } catch {
+    // Scope access can throw in exotic runtimes - correlation is optional.
+  }
+  return undefined;
+}
 
 export function supabaseIntegration(SupabaseClient, Sentry, userOptions = {}) {
   const instrumentation = createSupabaseInstrumentation(
@@ -153,6 +168,9 @@ function createSupabaseInstrumentation(SupabaseClientArg, Sentry, userOptions = 
           supabase: context,
         },
       });
+    },
+    getTraceId() {
+      return getTraceId(Sentry);
     },
     recordInsight(entry) {
       insights?.record(entry);
@@ -447,6 +465,10 @@ function createSupabaseInstrumentation(SupabaseClientArg, Sentry, userOptions = 
                   if (res.error.details) {
                     err.details = res.error.details;
                   }
+                  const taxonomy = classifySupabaseError(res.error);
+                  if (taxonomy) {
+                    err.taxonomy = taxonomy;
+                  }
 
                   const supabaseContext = {};
                   if (query.length) {
@@ -498,6 +520,10 @@ function createSupabaseInstrumentation(SupabaseClientArg, Sentry, userOptions = 
                   operation,
                   ok: !res.error,
                   durationMs: Date.now() - startedAt,
+                  errorCategory: res.error
+                    ? classifySupabaseError(res.error)?.category
+                    : undefined,
+                  traceId: getTraceId(Sentry),
                 });
 
                 return res;
@@ -514,6 +540,7 @@ function createSupabaseInstrumentation(SupabaseClientArg, Sentry, userOptions = 
                   operation,
                   ok: false,
                   durationMs: Date.now() - startedAt,
+                  traceId: getTraceId(Sentry),
                 });
 
                 throw err;
