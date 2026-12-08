@@ -92,6 +92,10 @@ export const DEFAULT_OPTIONS = {
   functions: true,
   realtime: true,
   insights: false,
+  sinks: [],
+  spans: "standard",
+  studioLinks: false,
+  studioUrl: "https://supabase.com/dashboard",
   debug: false,
   shouldCreateSpan: undefined,
   shouldCreateBreadcrumb: undefined,
@@ -127,6 +131,44 @@ export function validateOption(availableOptions, key, value) {
 
   if (key === "realtime" && typeof value !== "boolean") {
     throw new TypeError(`realtime should be a boolean`);
+  }
+
+  if (key === "sinks") {
+    if (!Array.isArray(value)) {
+      throw new TypeError("`sinks` should be an array of sink objects");
+    }
+    for (const sink of value) {
+      if (!isPlainObject(sink) || typeof sink.name !== "string") {
+        throw new TypeError(
+          "each sink should be an object with a `name` string"
+        );
+      }
+      if (
+        typeof sink.record !== "function" &&
+        typeof sink.flush !== "function"
+      ) {
+        throw new TypeError(
+          `sink "${sink.name}" must implement record(), flush(), or both`
+        );
+      }
+    }
+  }
+
+  if (key === "spans" && !["minimal", "standard", "full"].includes(value)) {
+    throw new TypeError(
+      `spans should be one of "minimal", "standard", "full"`
+    );
+  }
+
+  if (key === "studioLinks" && typeof value !== "boolean") {
+    throw new TypeError(`studioLinks should be a boolean`);
+  }
+
+  if (
+    key === "studioUrl" &&
+    (typeof value !== "string" || !value.length)
+  ) {
+    throw new TypeError(`studioUrl should be a string`);
   }
 
   if (key === "debug" && typeof value !== "boolean") {
@@ -197,6 +239,60 @@ export function resolveEnabledMethods(option, defaultMethods, availableMethods) 
   return [...new Set(option.map((m) => METHOD_ALIASES[m] ?? m))].filter((m) =>
     availableMethods.includes(m)
   );
+}
+
+/**
+ * Applies the `spans` cost preset to the merged options object, but only for
+ * fields the user did not pass explicitly - explicit options always win.
+ *
+ *   - "minimal": query spans only (no auth/storage/functions/realtime spans).
+ *     For high-volume SSR apps or strict span budgets.
+ *   - "standard": the documented defaults (default).
+ *   - "full": standard plus hot-path auth cache reads (getSession/getUser).
+ */
+export function applySpansPreset(options, explicitlyPassed) {
+  switch (options.spans) {
+    case "minimal": {
+      for (const key of ["auth", "storage", "functions", "realtime"]) {
+        if (!explicitlyPassed.has(key)) {
+          options[key] = false;
+        }
+      }
+      break;
+    }
+    case "full": {
+      if (!explicitlyPassed.has("auth") && options.auth === true) {
+        options.auth = [...AVAILABLE_AUTH_METHODS];
+      }
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+/**
+ * Builds a Supabase Studio deep link to the Table Editor for a captured
+ * query (resolves upstream issue #2). Returns `undefined` when the URL is
+ * not a `<project-ref>.supabase.co` host, so self-hosted and custom-domain
+ * setups stay clean unless `studioUrl` provides a base explicitly.
+ */
+export function buildStudioUrl(supabaseUrl, schema, table, studioBase) {
+  if (!studioBase) {
+    return undefined;
+  }
+  try {
+    const url = new URL(supabaseUrl);
+    if (!/(^|\.)supabase\.co$/.test(url.hostname)) {
+      return undefined;
+    }
+    const projectRef = url.hostname.split(".")[0];
+    return `${studioBase.replace(/\/+$/, "")}/project/${projectRef}/editor/${
+      schema ?? "public"
+    }.${table}`;
+  } catch {
+    return undefined;
+  }
 }
 
 export function isRpcCall(url) {

@@ -22,8 +22,13 @@ Status legend: ✅ shipped in this branch · 🚧 next · 💭 exploring
 - ✅ Trace-correlated N+1 detection (`db.repeats` in snapshots)
 - ✅ CI regression gate (`npx supabase-observability-gate`, `compareInsightSnapshots`)
 - ✅ MCP server for AI coding agents (`npx supabase-observability-mcp`) - see docs/AGENT-INTEGRATIONS.md
-- 🚧 OTLP/JSON sink (export captured spans to any OpenTelemetry collector: Datadog, Honeycomb, Grafana)
-- 🚧 `spans: "minimal" | "standard" | "full"` cost presets
+- ✅ Sink API + OTLP/JSON exporter (`sinks: [otlpSink(...), webhookSink(...), ...]`) - vendor neutrality
+- ✅ `spans: "minimal" | "standard" | "full"` cost presets
+- ✅ Studio deep links (`studioLinks: true` - resolves issue #2)
+- ✅ `db.operation` span attribute (addresses issue #5, Sentry Queries view)
+- ✅ Versioned data contract (`schema/insights-snapshot-v1.schema.json`)
+- 🚧 OTel Collector docker-compose + end-to-end docs for local vendor ingestion
+- 🚧 `npx supabase-observability init` onboarding command and local insights dashboard
 - 🚅 Type-level compat tests for supabase-js 2.40+/Sentry 8.x/9.x pairs
 
 ## 1.0 - Stability contract

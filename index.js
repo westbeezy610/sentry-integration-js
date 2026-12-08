@@ -7,3 +7,10 @@ export {
 } from "./insights.js";
 export { classifySupabaseError, TAXONOMY_CATEGORIES } from "./taxonomy.js";
 export { compareInsightSnapshots } from "./gate.js";
+export {
+  otlpSink,
+  webhookSink,
+  consoleSink,
+  createSinkRegistry,
+  validateSinks,
+} from "./sinks.js";

@@ -2,6 +2,8 @@ import {
   DEFAULT_OPTIONS,
   SPAN_STATUS_ERROR,
   SPAN_STATUS_OK,
+  applySpansPreset,
+  buildStudioUrl,
   createDebugLogger,
   createRegistry,
   extractOperation,
@@ -62,6 +64,8 @@ export class SupabaseIntegration {
       validateOption(availableOptions, key, value);
       this.options[key] = value;
     }
+    // Cost preset applies only to fields the user did not set explicitly.
+    applySpansPreset(this.options, new Set(Object.keys(options)));
 
     this.dbg = createDebugLogger(this.options.debug);
     this.registry = createRegistry();
@@ -74,7 +78,7 @@ export class SupabaseIntegration {
     // once the integration is set up.
     this.insights = createInsightsCollector(this.options.insights, {
       captureEvent: (event) => getCurrentHub().captureEvent(event),
-    });
+    }, this.options.sinks);
 
     this.instrumentSupabaseClient(this.SupabaseClient, getCurrentHub);
     if (this.clientInstance) {
@@ -445,11 +449,23 @@ export class SupabaseIntegration {
             const scope = getCurrentHub().getScope();
             const transaction = scope.getTransaction();
 
+            const studioUrl =
+              self.options.studioLinks && !isRpc
+                ? buildStudioUrl(
+                    thisArg.url.origin,
+                    thisArg.schema,
+                    table,
+                    self.options.studioUrl
+                  )
+                : undefined;
+
             const data = {
               "db.table": table,
               "db.schema": thisArg.schema,
+              "db.operation": operation,
               "db.url": thisArg.url.origin,
               "db.sdk": thisArg.headers["X-Client-Info"],
+              ...(studioUrl ? { "db.studio_url": studioUrl } : {}),
             };
 
             if (query.length) {
@@ -524,6 +540,19 @@ export class SupabaseIntegration {
                     data["body"] = body;
                   }
 
+                  const studioUrl =
+                    self.options.studioLinks && !isRpc
+                      ? buildStudioUrl(
+                          thisArg.url.origin,
+                          thisArg.schema,
+                          table,
+                          self.options.studioUrl
+                        )
+                      : undefined;
+                  if (studioUrl) {
+                    data["url"] = studioUrl;
+                  }
+
                   if (Object.keys(data).length) {
                     breadcrumb["data"] = data;
                   }
@@ -537,6 +566,7 @@ export class SupabaseIntegration {
                   operation,
                   ok: !res.error,
                   durationMs: Date.now() - startedAt,
+                  startedAt,
                   errorCategory: res.error
                     ? classifySupabaseError(res.error)?.category
                     : undefined,
@@ -555,6 +585,7 @@ export class SupabaseIntegration {
                   operation,
                   ok: false,
                   durationMs: Date.now() - startedAt,
+                  startedAt,
                   traceId: getV7TraceId(getCurrentHub),
                 });
 

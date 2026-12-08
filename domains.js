@@ -63,10 +63,12 @@ function captureOutcome(result, meta, capture, options) {
       }
 
       if (meta.insight) {
+        const durationMs = now() - startedAt;
         capture.recordInsight({
           ...meta.insight,
           ok: !error,
-          durationMs: now() - startedAt,
+          durationMs,
+          startedAt: Math.round(Date.now() - durationMs),
           errorCategory: taxonomy?.category,
           traceId: capture.getTraceId?.(),
         });
@@ -78,10 +80,12 @@ function captureOutcome(result, meta, capture, options) {
       capture.endSpan(meta.span, false, err?.message);
 
       if (meta.insight) {
+        const durationMs = now() - startedAt;
         capture.recordInsight({
           ...meta.insight,
           ok: false,
-          durationMs: now() - startedAt,
+          durationMs,
+          startedAt: Math.round(Date.now() - durationMs),
           traceId: capture.getTraceId?.(),
         });
       }
@@ -451,12 +455,14 @@ export function instrumentRealtimeChannel(channel, capture, options, dbg) {
                 err ? { error: String(err?.message ?? err) } : undefined
               );
             }
+            const durationMs = now() - startedAt;
             capture.recordInsight({
               domain: "realtime",
               key: topic,
               operation: "subscribe",
               ok,
-              durationMs: now() - startedAt,
+              durationMs,
+              startedAt: Math.round(Date.now() - durationMs),
               traceId: capture.getTraceId?.(),
             });
             return callback(status, err);

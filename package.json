@@ -30,9 +30,12 @@
     "taxonomy.js",
     "gate.js",
     "mcp.js",
+    "sinks.js",
+    "otel.js",
     "v7.js",
     "v8.js",
-    "bin"
+    "bin",
+    "schema"
   ],
   "scripts": {
     "lint": "npx eslint .",

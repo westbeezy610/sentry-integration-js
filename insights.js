@@ -250,7 +250,7 @@ function buildSnapshot() {
  * @param {boolean | { flushIntervalMs?: number, onFlush?: (snapshot: object) => void }} option
  * @param {object} [SentryNamespace] namespace used to emit report events
  */
-export function createInsightsCollector(option, SentryNamespace) {
+export function createInsightsCollector(option, SentryNamespace, sinks = []) {
   if (!option) {
     return null;
   }
@@ -277,6 +277,19 @@ export function createInsightsCollector(option, SentryNamespace) {
     const snapshot = buildSnapshot();
     if (!snapshot) {
       return snapshot;
+    }
+
+    // Sinks flush defensively - user code cannot break capture.
+    for (const sink of sinks) {
+      if (typeof sink.flush === "function") {
+        try {
+          Promise.resolve(sink.flush(snapshot)).catch(() => {
+            // Swallow async sink errors.
+          });
+        } catch {
+          // Swallow synchronous sink errors.
+        }
+      }
     }
 
     if (typeof onFlush === "function") {
@@ -312,7 +325,19 @@ export function createInsightsCollector(option, SentryNamespace) {
   }
 
   return {
-    record: recordEntry,
+    record(entry) {
+      recordEntry(entry);
+      // Sinks get every record defensively - user code cannot break capture.
+      for (const sink of sinks) {
+        if (typeof sink.record === "function") {
+          try {
+            sink.record(entry);
+          } catch {
+            // Swallow sink errors.
+          }
+        }
+      }
+    },
     flush,
     stop: () => {
       if (timer) {

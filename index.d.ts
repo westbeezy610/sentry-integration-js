@@ -92,6 +92,23 @@ export type InsightsSnapshot = {
   issues: InsightsIssue[];
 };
 
+export type Sink = {
+  name: string;
+  /** Called synchronously per captured operation. */
+  record?: (entry: {
+    domain: string;
+    key: string;
+    operation?: string;
+    ok?: boolean;
+    durationMs?: number;
+    startedAt?: number;
+    errorCategory?: string;
+    traceId?: string;
+  }) => void;
+  /** Called with the full insights snapshot when the collector flushes. */
+  flush?: (snapshot: InsightsSnapshot) => void | Promise<void>;
+};
+
 type IntegrationOptions = {
   tracing: boolean;
   errors: boolean;
@@ -107,6 +124,14 @@ type IntegrationOptions = {
   realtime: boolean;
   /** Aggregate per-table/auth/storage/function stats in-process. `getSupabaseInsights()` reads them. */
   insights: boolean | InsightsOptions;
+  /** Destinations for captured telemetry (see `otlpSink`, `webhookSink`, `consoleSink`). */
+  sinks: Sink[];
+  /** Span-budget preset: "minimal" (queries only), "standard" (default), "full" (adds hot-path auth reads). Explicit options always win over the preset. */
+  spans: "minimal" | "standard" | "full";
+  /** Attach a Supabase Studio Table Editor deep link to query spans/breadcrumbs. */
+  studioLinks: boolean;
+  /** Base URL for Studio links (change for self-hosted Studio). */
+  studioUrl: string;
   /** Log instrumentation decisions to `console.debug` - invaluable when debugging SDK copy mismatches. */
   debug: boolean;
   shouldCreateSpan: (payload: Payload) => boolean;
@@ -223,6 +248,38 @@ export function flushSupabaseInsights(
 
 /** Clears all collected insights. */
 export function resetSupabaseInsights(): void;
+
+/**
+Creates an OpenTelemetry OTLP/JSON span sink. Queues one span per captured operation and POSTs OTLP/JSON batches to the endpoint when the insights collector flushes. Works with any OTLP/HTTP collector (OpenTelemetry Collector, Datadog, Honeycomb, Grafana Tempo, Jaeger, ...).
+*/
+export function otlpSink(options: {
+  url: string;
+  headers?: Record<string, string>;
+  serviceName?: string;
+  serviceVersion?: string;
+  maxBatchSize?: number;
+}): Sink & { stats(): { pending: number; dropped: number } };
+
+/**
+POSTs the full insights snapshot to an HTTP endpoint on every flush.
+*/
+export function webhookSink(
+  url: string,
+  options?: { headers?: Record<string, string> }
+): Sink;
+
+/**
+Logs the insights snapshot on every flush (local development).
+*/
+export function consoleSink(options?: { logger?: Console }): Sink;
+
+/**
+Composes several sinks into one defensive registry (record/flush fan-out).
+*/
+export function createSinkRegistry(sinks: Sink[]): {
+  record(entry: Parameters<Sink["record"]>[0]): void;
+  flush(snapshot: InsightsSnapshot): Promise<void>;
+};
 
 export type SupabaseErrorTaxonomy = {
   category: string;

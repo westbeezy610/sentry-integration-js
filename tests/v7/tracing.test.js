@@ -55,6 +55,7 @@ test("Tracing", async (t) => {
       deepStrictEqual(startChild.mock.calls[0].arguments[0], {
         ...COMMON_SPAN_PAYLOAD,
         data: {
+          "db.operation": "select",
           ...COMMON_SPAN_DATA,
           "db.query": [
             "select(*)",
@@ -70,6 +71,7 @@ test("Tracing", async (t) => {
       deepStrictEqual(startChild.mock.calls[1].arguments[0], {
         ...COMMON_SPAN_PAYLOAD,
         data: {
+          "db.operation": "insert",
           ...COMMON_SPAN_DATA,
           "db.body": {
             id: 42,
@@ -82,6 +84,7 @@ test("Tracing", async (t) => {
       deepStrictEqual(startChild.mock.calls[2].arguments[0], {
         ...COMMON_SPAN_PAYLOAD,
         data: {
+          "db.operation": "upsert",
           ...COMMON_SPAN_DATA,
           "db.body": {
             id: 42,
@@ -95,6 +98,7 @@ test("Tracing", async (t) => {
       deepStrictEqual(startChild.mock.calls[3].arguments[0], {
         ...COMMON_SPAN_PAYLOAD,
         data: {
+          "db.operation": "update",
           ...COMMON_SPAN_DATA,
           "db.query": ["eq(id, 42)", "or(id.eq.8)", "foo.or(id.eq.42)"],
           "db.body": {
@@ -108,6 +112,7 @@ test("Tracing", async (t) => {
       deepStrictEqual(startChild.mock.calls[4].arguments[0], {
         ...COMMON_SPAN_PAYLOAD,
         data: {
+          "db.operation": "delete",
           ...COMMON_SPAN_DATA,
           "db.query": ["eq(id, 42)"],
         },

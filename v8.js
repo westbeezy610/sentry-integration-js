@@ -2,6 +2,8 @@ import {
   DEFAULT_OPTIONS,
   SPAN_STATUS_ERROR,
   SPAN_STATUS_OK,
+  applySpansPreset,
+  buildStudioUrl,
   createDebugLogger,
   createRegistry,
   extractOperation,
@@ -113,10 +115,12 @@ function createSupabaseInstrumentation(SupabaseClientArg, Sentry, userOptions = 
     validateOption(availableOptions, key, value);
     options[key] = value;
   }
+  // Cost preset applies only to fields the user did not set explicitly.
+  applySpansPreset(options, new Set(Object.keys(userOptions)));
 
   const dbg = createDebugLogger(options.debug);
   const registry = createRegistry();
-  const insights = createInsightsCollector(options.insights, Sentry);
+  const insights = createInsightsCollector(options.insights, Sentry, options.sinks);
   // Prototypes this instrumentation instance marked as patched. Cleared on
   // restore, so instrumentation can be re-applied afterwards (tests,
   // short-lived environments, hot reloads).
@@ -426,11 +430,23 @@ function createSupabaseInstrumentation(SupabaseClientArg, Sentry, userOptions = 
           let span;
 
           if (options.tracing && shouldCreateSpan) {
+            const studioUrl =
+              options.studioLinks && !isRpc
+                ? buildStudioUrl(
+                    thisArg.url.origin,
+                    thisArg.schema,
+                    table,
+                    options.studioUrl
+                  )
+                : undefined;
+
             const attributes = {
               "db.table": table,
               "db.schema": thisArg.schema,
+              "db.operation": operation,
               "db.url": thisArg.url.origin,
               "db.sdk": thisArg.headers["X-Client-Info"],
+              ...(studioUrl ? { "db.studio_url": studioUrl } : {}),
               [Sentry.SEMANTIC_ATTRIBUTE_SENTRY_ORIGIN]: "auto.db.supabase",
               [Sentry.SEMANTIC_ATTRIBUTE_SENTRY_OP]: `db.${operation}`,
             };
@@ -507,6 +523,19 @@ function createSupabaseInstrumentation(SupabaseClientArg, Sentry, userOptions = 
                     data["body"] = body;
                   }
 
+                  const studioUrl =
+                    options.studioLinks && !isRpc
+                      ? buildStudioUrl(
+                          thisArg.url.origin,
+                          thisArg.schema,
+                          table,
+                          options.studioUrl
+                        )
+                      : undefined;
+                  if (studioUrl) {
+                    data["url"] = studioUrl;
+                  }
+
                   if (Object.keys(data).length) {
                     breadcrumb["data"] = data;
                   }
@@ -520,6 +549,7 @@ function createSupabaseInstrumentation(SupabaseClientArg, Sentry, userOptions = 
                   operation,
                   ok: !res.error,
                   durationMs: Date.now() - startedAt,
+                  startedAt,
                   errorCategory: res.error
                     ? classifySupabaseError(res.error)?.category
                     : undefined,
@@ -540,6 +570,7 @@ function createSupabaseInstrumentation(SupabaseClientArg, Sentry, userOptions = 
                   operation,
                   ok: false,
                   durationMs: Date.now() - startedAt,
+                  startedAt,
                   traceId: getTraceId(Sentry),
                 });
 

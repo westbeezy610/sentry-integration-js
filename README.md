@@ -85,6 +85,10 @@ Sentry.init({
 | `functions`              | Instrument edge function invocations                                                                                                                | **true**  |
 | `realtime`               | Instrument realtime channel lifecycles (subscribe status, removal)                                                                                  | **true**  |
 | `insights`               | Aggregate per-table/auth/storage/function stats in-process (see [Supabase Insights](#supabase-insights))                                            | **false** |
+| `sinks`                  | Destinations for captured telemetry (see [Sinks](#sinks--vendor-neutrality))                                                                        | **[]**    |
+| `spans`                  | Span-budget preset: `"minimal"` (queries only), `"standard"` (defaults), `"full"` (adds hot-path auth reads). Explicit options always win.          | **"standard"** |
+| `studioLinks`            | Attach a Supabase Studio Table Editor deep link to query spans/breadcrumbs (see [Studio deep links](#studio-deep-links))                            | **false** |
+| `studioUrl`              | Base URL for Studio links - change for self-hosted Studio                                                                                           | **"https://supabase.com/dashboard"** |
 | `debug`                  | Log instrumentation decisions to `console.debug` - invaluable when debugging SDK copy mismatches                                                     | **false** |
 
 See https://github.com/supabase-community/sentry-integration-js/blob/master/index.d.ts for detailed options types.
@@ -187,6 +191,60 @@ supabaseIntegration(supabase, Sentry, {
 ```
 
 The aggregation layer is bounded in memory, never sends data on its own, and is the data layer for the planned hosted insights dashboard - see [docs/INSIGHTS.md](docs/INSIGHTS.md).
+
+### Sinks & vendor neutrality
+
+Sinks decouple *what* is captured from *where it goes*. A sink is a plain object - `{ name, record?, flush? }` - and user-provided sinks need nothing from this package:
+
+```js
+import { supabaseIntegration, otlpSink, webhookSink } from "@supabase/sentry-js-integration";
+
+supabaseIntegration(supabase, Sentry, {
+  insights: true, // sinks hook into the insights collector
+  sinks: [
+    // OTLP/JSON spans to any OpenTelemetry collector: Datadog, Honeycomb,
+    // Grafana Tempo, Jaeger, New Relic, or a plain collector...
+    otlpSink({ url: "http://localhost:4318/v1/traces", serviceName: "my-app" }),
+
+    // ...or your own endpoint (receives the full snapshot on every flush)
+    webhookSink("https://example.com/telemetry", { headers: { authorization: `Bearer ${token}` } }),
+  ],
+});
+```
+
+`otlpSink` queues one span per captured operation and POSTs OTLP/JSON batches on flush, with a hard memory bound (`maxBatchSize`) and drop-counting on transport failures - telemetry never breaks your app. Custom sinks:
+
+```js
+sinks: [
+  {
+    name: "my-warehouse",
+    record: (entry) => batcher.add(entry),   // per operation, synchronous
+    flush: async (snapshot) => warehouse.write(snapshot), // per flush
+  },
+]
+```
+
+### Span presets
+
+Cost control in one option - `spans: "minimal" | "standard" | "full"`:
+
+- **minimal** - query spans only (auth/storage/functions/realtime spans off). For high-volume SSR apps or strict span budgets.
+- **standard** - the documented defaults (default).
+- **full** - standard plus hot-path auth cache reads (`getSession`, `getUser`).
+
+Explicit options always win over the preset, so `spans: "minimal", auth: true` keeps auth on.
+
+### Studio deep links
+
+```js
+supabaseIntegration(supabase, Sentry, { studioLinks: true });
+```
+
+Query spans and breadcrumbs gain a `db.studio_url` attribute (and a `url` breadcrumb field) pointing at the Supabase Studio Table Editor for the queried table - e.g. `https://supabase.com/dashboard/project/<ref>/editor/public.orders`. For self-hosted Studio, pass `studioUrl: "https://studio.selfhosted.example"`. Links are only constructed for `*.supabase.co` hosts unless `studioUrl` is provided explicitly.
+
+### Data contract
+
+The insights snapshot shape is a versioned contract: [`schema/insights-snapshot-v1.schema.json`](schema/insights-snapshot-v1.schema.json). v1 fields never break; additive changes bump the minor version. Build dashboards, alert rules, and CI gates against it - the shipped [`supabase-observability-gate`](#ci-regression-gate) does exactly that.
 
 ### Debugging instrumentation
 
@@ -462,10 +520,12 @@ Afterward build your application (`npm run build`) and start it locally (`npm ru
 
 Strategy and project direction:
 
+- [Next steps playbook](docs/NEXT-STEPS.md) - the step-by-step launch sequence
 - [Platform architecture](docs/PLATFORM.md) - from integration to vendor-neutral platform
 - [Supabase Insights](docs/INSIGHTS.md) - the aggregation layer and hosted product plan
 - [Strategy](docs/STRATEGY.md) - positioning vs Sentry's built-in integration, monetization ladder, open questions
 - [Roadmap](docs/ROADMAP.md)
+- [Changelog](CHANGELOG.md)
 
 ## Support & sponsorship
 
