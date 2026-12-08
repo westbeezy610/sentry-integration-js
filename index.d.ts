@@ -1,5 +1,18 @@
 import { SupabaseClient } from "@supabase/supabase-js";
-import type { EventProcessor, Hub, Integration } from "@sentry/types";
+
+// Self-contained structural types: the declaration file must not depend on
+// the bare `@sentry/types` specifier, so consumers resolve these types
+// regardless of their SDK packaging (Sentry SDKs re-export equivalent types).
+type SentryEvent = Record<string, unknown>;
+type SentryEventProcessor = (event: SentryEvent) => SentryEvent | null | undefined | Promise<SentryEvent | null | undefined>;
+type SentryV7Hub = {
+  addBreadcrumb: (breadcrumb: unknown) => void;
+  captureException: (error: unknown, hint?: unknown) => unknown;
+  captureEvent: (event: unknown) => void;
+  getScope: () => {
+    getTransaction?: () => { startChild: (...args: unknown[]) => { setHttpStatus?: (status: number) => void; setStatus?: (status: unknown) => void; finish: () => void } | undefined } | undefined;
+  };
+};
 
 export type DbOperation =
   | "select"
@@ -222,13 +235,13 @@ Sentry.init({
 });
 ```
 */
-export class SupabaseIntegration implements Integration {
+export class SupabaseIntegration {
   name: string;
   constructor(SupabaseClient: any, options?: Partial<IntegrationOptions>);
   setupOnce(): void;
   setupOnce(
-    addGlobalEventProcessor: (callback: EventProcessor) => void,
-    getCurrentHub: () => Hub
+    addGlobalEventProcessor: (callback: SentryEventProcessor) => void,
+    getCurrentHub: () => SentryV7Hub
   ): void;
 }
 

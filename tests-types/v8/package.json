@@ -1,6 +1,6 @@
 {
   "scripts": {
-    "test": "npx tsc --noemit index.ts"
+    "test": "npx tsc --noemit"
   },
   "dependencies": {
     "@sentry/node": "8.27.0",

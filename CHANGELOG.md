@@ -33,7 +33,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 **Agent-native telemetry:**
 
 - Supabase-native error taxonomy: `classifySupabaseError()` classifies Postgres/PGRST/GoTrue/storage errors with actionable hints + doc URLs; captured errors carry `error.taxonomy`; insights aggregate `issues`.
-- `npx supabase-observability-mcp` - dependency-free Model Context Protocol server exposing insights, diagnosis, classification and the regression gate to AI coding agents.
+- `npx supabase-observability-mcp` - dependency-free Model Context Protocol server exposing insights, diagnosis, classification and the regression gate to AI coding agents. The `insights` tool reads app snapshots from `SUPABASE_OBSERVABILITY_SNAPSHOT_FILE` (or a CLI argument), since the server runs in its own process.
 - `npx supabase-observability-gate baseline.json current.json` - CI regression gate over insights snapshots (p95/errors/taxonomy), exit-code based.
 
 **Platform:**

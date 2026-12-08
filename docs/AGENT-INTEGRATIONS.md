@@ -23,10 +23,31 @@ npx supabase-observability-mcp
 
 ## Setup
 
+Because the MCP server runs in its own process, the `insights` tool needs the
+app to publish its snapshot. Two steps:
+
+**1. Publish snapshots from your app** (any frequency you like):
+
+```js
+import fs from "node:fs";
+
+supabaseIntegration(supabase, Sentry, {
+  insights: {
+    flushIntervalMs: 30_000,
+    onFlush: (snapshot) =>
+      fs.writeFileSync("supabase-insights.json", JSON.stringify(snapshot)),
+  },
+});
+```
+
+**2. Point the server at the file** (read fresh on every tool call):
+
 ### Claude Code
 
 ```sh
-claude mcp add supabase-observability -- npx supabase-observability-mcp
+claude mcp add supabase-observability \
+  -e SUPABASE_OBSERVABILITY_SNAPSHOT_FILE=./supabase-insights.json \
+  -- npx supabase-observability-mcp
 ```
 
 ### Cursor
@@ -38,11 +59,17 @@ claude mcp add supabase-observability -- npx supabase-observability-mcp
   "mcpServers": {
     "supabase-observability": {
       "command": "npx",
-      "args": ["supabase-observability-mcp"]
+      "args": ["supabase-observability-mcp"],
+      "env": { "SUPABASE_OBSERVABILITY_SNAPSHOT_FILE": "./supabase-insights.json" }
     }
   }
 }
 ```
+
+(Alternatively pass the path as the server's first CLI argument.)
+
+The `diagnose`, `classify`, and `gate` tools work without any snapshot file -
+they inspect your project sources and compare files you pass as arguments.
 
 The server speaks JSON-RPC 2.0 over stdio (one message per line, per the MCP
 spec) and is implemented with zero dependencies - installing this package adds
