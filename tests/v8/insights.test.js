@@ -145,8 +145,6 @@ test("Supabase Insights", async (t) => {
     ok(Sentry.captureEvent.mock.calls.length >= 1, "interval flush should emit a Sentry event");
   });
 
-<<<<<<< HEAD
-=======
   await t.test("Flags N+1 repetition patterns per trace", async () => {
     resetSupabaseInsights();
     const supabase = initSupabase(() => new Response(JSON.stringify({ id: 1 })));
@@ -205,7 +203,6 @@ test("Supabase Insights", async (t) => {
     deepStrictEqual(snapshot.issues[0].keys, [{ key: "users", count: 1 }]);
   });
 
->>>>>>> 2c44b7c (feat: agent-native telemetry - MCP server, error taxonomy, N+1 detection, CI gate)
   await t.test("Rejects invalid insights options", () => {
     const supabase = initSupabase(() => new Response(JSON.stringify({ id: 1 })));
     const Sentry = getSentryMock();

@@ -24,14 +24,11 @@
 import { isPlainObject } from "./common.js";
 
 const MAX_SAMPLES_PER_KEY = 250;
-<<<<<<< HEAD
-=======
 const MAX_TRACES = 500;
 // Same (table, operation) repeated this many times within one trace is a
 // suspected N+1; six or more is reported as confirmed.
 const N1_SUSPECTED = 3;
 const N1_CONFIRMED = 6;
->>>>>>> 2c44b7c (feat: agent-native telemetry - MCP server, error taxonomy, N+1 detection, CI gate)
 
 const DOMAINS = ["db", "auth", "storage", "functions", "realtime"];
 
@@ -45,11 +42,8 @@ const store = {
     functions: new Map(),
     realtime: new Map(),
   },
-<<<<<<< HEAD
-=======
   issues: new Map(), // error category -> { errors, affected: Map(key -> count) }
   traces: new Map(), // traceId -> Map("domain:key" -> op count)
->>>>>>> 2c44b7c (feat: agent-native telemetry - MCP server, error taxonomy, N+1 detection, CI gate)
   totalCalls: 0,
   totalErrors: 0,
   totalDurationMs: 0,
@@ -60,11 +54,8 @@ function resetStore() {
   for (const domain of DOMAINS) {
     store.domains[domain] = new Map();
   }
-<<<<<<< HEAD
-=======
   store.issues = new Map();
   store.traces = new Map();
->>>>>>> 2c44b7c (feat: agent-native telemetry - MCP server, error taxonomy, N+1 detection, CI gate)
   store.totalCalls = 0;
   store.totalErrors = 0;
   store.totalDurationMs = 0;
@@ -125,8 +116,6 @@ function recordEntry(entry) {
       record.samples.shift();
     }
   }
-<<<<<<< HEAD
-=======
 
   // Error taxonomy aggregation.
   if (!ok && typeof entry.errorCategory === "string" && entry.errorCategory) {
@@ -156,7 +145,6 @@ function recordEntry(entry) {
     const traceKey = `${entry.domain}:${key}`;
     trace.set(traceKey, (trace.get(traceKey) ?? 0) + 1);
   }
->>>>>>> 2c44b7c (feat: agent-native telemetry - MCP server, error taxonomy, N+1 detection, CI gate)
 }
 
 function percentile(samples, p) {
@@ -196,8 +184,6 @@ function buildSnapshot() {
     .sort((a, b) => (b.p95Ms ?? 0) - (a.p95Ms ?? 0))
     .slice(0, 10);
 
-<<<<<<< HEAD
-=======
   // N+1 candidates: highest same-key operation count within a single trace.
   const maxInTrace = new Map();
   for (const trace of store.traces.values()) {
@@ -239,7 +225,6 @@ function buildSnapshot() {
     .sort((a, b) => b.errors - a.errors)
     .slice(0, 10);
 
->>>>>>> 2c44b7c (feat: agent-native telemetry - MCP server, error taxonomy, N+1 detection, CI gate)
   return {
     startedAt: store.startedAt,
     capturedAt: new Date().toISOString(),
@@ -248,19 +233,12 @@ function buildSnapshot() {
       errors: store.totalErrors,
       durationMs: Math.round(store.totalDurationMs * 100) / 100,
     },
-<<<<<<< HEAD
-    db: { tables: db, slowest },
-=======
     db: { tables: db, slowest, repeats: repeats.slice(0, 10) },
->>>>>>> 2c44b7c (feat: agent-native telemetry - MCP server, error taxonomy, N+1 detection, CI gate)
     auth: { methods: serializeDomain(store.domains.auth) },
     storage: { buckets: serializeDomain(store.domains.storage) },
     functions: { invocations: serializeDomain(store.domains.functions) },
     realtime: { channels: serializeDomain(store.domains.realtime) },
-<<<<<<< HEAD
-=======
     issues,
->>>>>>> 2c44b7c (feat: agent-native telemetry - MCP server, error taxonomy, N+1 detection, CI gate)
   };
 }
 
