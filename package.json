@@ -1,6 +1,6 @@
 {
   "name": "@supabase/sentry-js-integration",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Supabase integration for Sentry JavaScript SDK",
   "license": "MIT",
   "homepage": "https://github.com/supabase-community/sentry-integration-js",
@@ -9,7 +9,7 @@
     "url": "https://github.com/supabase-community/sentry-integration-js.git"
   },
   "author": {
-    "name": "Kamil Ogórek",
+    "name": "Kamil Og\u00f3rek",
     "email": "kamil@supabase.io",
     "url": "https://supabase.com"
   },
@@ -25,13 +25,19 @@
     "index.js",
     "index.d.ts",
     "common.js",
+    "domains.js",
+    "insights.js",
+    "taxonomy.js",
+    "gate.js",
+    "mcp.js",
     "v7.js",
-    "v8.js"
+    "v8.js",
+    "bin"
   ],
   "scripts": {
     "lint": "npx eslint .",
-    "test": "node --test tests/**/*.test.js",
-    "test:watch": "node --watch --test tests/**/*.test.js"
+    "test": "node --test tests/**/*.test.js tests/*.test.js",
+    "test:watch": "node --watch --test tests/**/*.test.js tests/*.test.js"
   },
   "peerDependencies": {
     "@supabase/supabase-js": "2.x"
@@ -49,6 +55,29 @@
     "parserOptions": {
       "ecmaVersion": "latest",
       "sourceType": "module"
-    }
+    },
+    "overrides": [
+      {
+        "files": [
+          "bin/**/*.mjs",
+          "tests/**/*.js",
+          "common.js",
+          "domains.js",
+          "insights.js",
+          "taxonomy.js",
+          "gate.js",
+          "mcp.js"
+        ],
+        "env": {
+          "node": true,
+          "es2020": true
+        }
+      }
+    ]
+  },
+  "bin": {
+    "supabase-sentry-doctor": "./bin/supabase-sentry-doctor.mjs",
+    "supabase-observability-gate": "./bin/supabase-observability-gate.mjs",
+    "supabase-observability-mcp": "./bin/supabase-observability-mcp.mjs"
   }
 }

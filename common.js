@@ -8,16 +8,100 @@ export const AVAILABLE_OPERATIONS = [
   "upsert",
   "update",
   "delete",
+  "rpc",
 ];
+
+export const AVAILABLE_AUTH_METHODS = [
+  "signUp",
+  "signInWithPassword",
+  "signInWithOtp",
+  "signInWithOAuth",
+  "signInWithSSO",
+  "signInWithIdToken",
+  "signInAnonymously",
+  "verifyOtp",
+  "resend",
+  "resetPasswordForEmail",
+  "signOut",
+  "getSession",
+  "getUser",
+  "updateUser",
+  "setSession",
+  "refreshSession",
+  "reauthenticate",
+  "exchangeCodeForSession",
+  "getUserIdentities",
+  "linkIdentity",
+  "unlinkIdentity",
+];
+
+// Authentication lifecycle operations that make real network requests and are
+// worth a span. Hot-path cache reads (`getSession`, `getUser`) are available
+// but disabled by default, as they're called on every request in SSR apps and
+// would multiply span volume without adding much signal.
+export const DEFAULT_AUTH_METHODS = [
+  "signUp",
+  "signInWithPassword",
+  "signInWithOtp",
+  "signInWithOAuth",
+  "signInWithSSO",
+  "signInWithIdToken",
+  "signInAnonymously",
+  "verifyOtp",
+  "resend",
+  "resetPasswordForEmail",
+  "signOut",
+  "updateUser",
+  "setSession",
+  "refreshSession",
+  "reauthenticate",
+  "exchangeCodeForSession",
+  "getUserIdentities",
+  "linkIdentity",
+  "unlinkIdentity",
+];
+
+export const AVAILABLE_STORAGE_METHODS = [
+  "upload",
+  "update",
+  "move",
+  "copy",
+  "remove",
+  "download",
+  "list",
+  "exists",
+  "createSignedUrl",
+  "createSignedUrls",
+  "createSignedUploadUrl",
+  "uploadToSignedUrl",
+];
+
+// Sync methods (`getPublicUrl`, `info`) are intentionally excluded - they
+// never touch the network and return plain objects, not promises.
+export const DEFAULT_STORAGE_METHODS = [...AVAILABLE_STORAGE_METHODS];
+
+export const AVAILABLE_FUNCTIONS_METHODS = ["invoke"];
 
 export const DEFAULT_OPTIONS = {
   tracing: true,
   breadcrumbs: true,
   errors: false,
   operations: [...AVAILABLE_OPERATIONS],
+  auth: true,
+  storage: true,
+  functions: true,
+  realtime: true,
+  insights: false,
+  debug: false,
   shouldCreateSpan: undefined,
   shouldCreateBreadcrumb: undefined,
   sanitizeBody: undefined,
+};
+
+// Aliases kept for backwards- and forwards-compatibility with supabase-js
+// method naming across versions (eg. `verifyOTP` vs `verifyOtp`).
+const METHOD_ALIASES = {
+  verifyOTP: "verifyOtp",
 };
 
 export function validateOption(availableOptions, key, value) {
@@ -34,6 +118,26 @@ export function validateOption(availableOptions, key, value) {
       if (!AVAILABLE_OPERATIONS.includes(operation)) {
         throw new Error(`Unknown operation: ${operation}`);
       }
+    }
+  }
+
+  if (key === "auth" || key === "storage" || key === "functions") {
+    validateDomainOption(key, value);
+  }
+
+  if (key === "realtime" && typeof value !== "boolean") {
+    throw new TypeError(`realtime should be a boolean`);
+  }
+
+  if (key === "debug" && typeof value !== "boolean") {
+    throw new TypeError(`debug should be a boolean`);
+  }
+
+  if (key === "insights" && value !== false && !isPlainObject(value)) {
+    if (typeof value !== "boolean") {
+      throw new TypeError(
+        "insights should be a boolean or an object with `flushIntervalMs` and/or `onFlush` properties"
+      );
     }
   }
 
@@ -56,6 +160,49 @@ export function validateOption(availableOptions, key, value) {
   }
 }
 
+function validateDomainOption(key, value) {
+  if (typeof value === "boolean") {
+    return;
+  }
+
+  if (!Array.isArray(value)) {
+    throw new TypeError(
+      `${key} should be a boolean or an array of method names`
+    );
+  }
+
+  const available =
+    key === "auth"
+      ? AVAILABLE_AUTH_METHODS
+      : key === "storage"
+        ? AVAILABLE_STORAGE_METHODS
+        : AVAILABLE_FUNCTIONS_METHODS;
+
+  for (const method of value) {
+    const normalized = METHOD_ALIASES[method] ?? method;
+    if (!available.includes(normalized)) {
+      throw new Error(`Unknown ${key} method: ${method}`);
+    }
+  }
+}
+
+// Resolves `boolean | string[]` domain options into a concrete method list.
+export function resolveEnabledMethods(option, defaultMethods, availableMethods) {
+  if (option === true) {
+    return defaultMethods;
+  }
+  if (option === false || option === undefined) {
+    return [];
+  }
+  return [...new Set(option.map((m) => METHOD_ALIASES[m] ?? m))].filter((m) =>
+    availableMethods.includes(m)
+  );
+}
+
+export function isRpcCall(url) {
+  return url.pathname.includes("/rpc/");
+}
+
 export function extractOperation(method, headers = {}) {
   switch (method) {
     case "GET": {
@@ -75,6 +222,84 @@ export function extractOperation(method, headers = {}) {
       return "delete";
     }
   }
+}
+
+export const SPAN_STATUS_OK = 1;
+export const SPAN_STATUS_ERROR = 2;
+
+export function createDebugLogger(enabled) {
+  if (!enabled || typeof console === "undefined") {
+    return () => {};
+  }
+  return (...args) => {
+    try {
+      console.debug("[supabaseIntegration]", ...args);
+    } catch {
+      // Console can be unavailable in exotic sandboxes - never let debugging break the app.
+    }
+  };
+}
+
+/**
+ * Tracks which objects have been instrumented and keeps their original method
+ * implementations, so they can be restored later (used by tests and by the
+ * `instrumentSupabaseClient` disposer).
+ *
+ * Entries are merged per object, so patching multiple methods of the same
+ * object never loses previously-captured originals.
+ *
+ * The registry is also globally aware: two instrumentation instances (eg. an
+ * init-time `supabaseIntegration` plus per-request `instrumentSupabaseClient`
+ * calls) can never double-patch the same method, which would emit duplicate
+ * spans. Restoring releases the global marks, so instrumentation can be
+ * re-applied afterwards.
+ */
+const globallyPatched = new WeakMap(); // owner -> Set<method>
+
+export function createRegistry() {
+  const map = new Map();
+
+  return {
+    has(obj, method) {
+      const entry = map.get(obj);
+      if (entry && Object.prototype.hasOwnProperty.call(entry, method)) {
+        return true;
+      }
+      const globalSet = globallyPatched.get(obj);
+      return globalSet ? globalSet.has(method) : false;
+    },
+    add(obj, methods) {
+      map.set(obj, { ...map.get(obj), ...methods });
+
+      let globalSet = globallyPatched.get(obj);
+      if (!globalSet) {
+        globalSet = new Set();
+        globallyPatched.set(obj, globalSet);
+      }
+      for (const method of Object.keys(methods)) {
+        globalSet.add(method);
+      }
+    },
+    restore() {
+      for (const [obj, methods] of map.entries()) {
+        for (const [method, impl] of Object.entries(methods)) {
+          try {
+            obj[method] = impl;
+          } catch {
+            // Read-only properties (eg. getters on frozen objects) - skip.
+          }
+          const globalSet = globallyPatched.get(obj);
+          if (globalSet) {
+            globalSet.delete(method);
+            if (!globalSet.size) {
+              globallyPatched.delete(obj);
+            }
+          }
+        }
+      }
+      map.clear();
+    },
+  };
 }
 
 export const FILTER_MAPPINGS = {

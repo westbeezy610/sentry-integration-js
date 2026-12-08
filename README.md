@@ -76,12 +76,200 @@ Sentry.init({
 | `tracing`                | Enable tracing instrumentation for database calls                                                                                                   | **true**  |
 | `breadcrumbs`            | Enable capturing breadcrumbs for database calls                                                                                                     | **true**  |
 | `errors`                 | Enable capturing non-throwable database errors as Sentry exceptions                                                                                 | **false** |
-| `operations`             | Configures which methods should be instrumented for the features above                                                                              | -         |
-| `sanitizeBody`           | Allows for modifying captured body values that are passed to insert, upsert, and update operations, before assigned to a span, breadcrumb, or error | -         |
+| `operations`             | Configures which query operations should be instrumented (`select`, `insert`, `upsert`, `update`, `delete`, `rpc`)                                  | **all**   |
+| `sanitizeBody`           | Allows for modifying captured body values that are passed to insert, upsert, update, and rpc operations, before assigned to a span, breadcrumb, or error | -     |
 | `shouldCreateSpan`       | Decide whether a span should be created based on the query payload used to capture this data                                                        | -         |
 | `shouldCreateBreadcrumb` | Decide whether a breadcrumb should be created based on the query payload used to capture this data                                                  | -         |
+| `auth`                   | Instrument auth (GoTrue) calls. `true` enables the default lifecycle set (`signUp`, `signIn*`, `verifyOtp`, `signOut`, `updateUser`, ...); pass an array of method names for full control. Hot-path cache reads (`getSession`, `getUser`) are available but off by default | **true** |
+| `storage`                | Instrument storage calls (`upload`, `download`, `move`, `remove`, signed URLs, ...)                                                                 | **true**  |
+| `functions`              | Instrument edge function invocations                                                                                                                | **true**  |
+| `realtime`               | Instrument realtime channel lifecycles (subscribe status, removal)                                                                                  | **true**  |
+| `insights`               | Aggregate per-table/auth/storage/function stats in-process (see [Supabase Insights](#supabase-insights))                                            | **false** |
+| `debug`                  | Log instrumentation decisions to `console.debug` - invaluable when debugging SDK copy mismatches                                                     | **false** |
 
 See https://github.com/supabase-community/sentry-integration-js/blob/master/index.d.ts for detailed options types.
+
+> [!NOTE]
+> Auth, storage, functions and realtime instrumentation are new in `0.4.0` and enabled by default. They only activate when an **initialized client instance** is passed to the integration (see [Per-request clients](#per-request-clients-nextjs-app-router-supabaasessr)). Set them to `false` if you don't want the extra spans.
+
+### Auth, storage, functions & realtime
+
+When a client **instance** is passed, the integration instruments the full Supabase surface - not just PostgREST queries:
+
+```js
+import * as Sentry from "@sentry/browser";
+import { createClient } from "@supabase/supabase-js";
+import { supabaseIntegration } from "@supabase/sentry-js-integration";
+
+const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+Sentry.init({
+  dsn: SENTRY_DSN,
+  integrations: [
+    supabaseIntegration(supabase, Sentry, {
+      // queries (default config shown)
+      tracing: true,
+      breadcrumbs: true,
+      errors: true,
+      // other domains (all default to true)
+      auth: true,                 // or: ["signUp", "signInWithPassword", ...]
+      storage: true,              // or: ["upload", "download", ...]
+      functions: true,
+      realtime: true,
+    }),
+  ],
+});
+```
+
+Resulting spans/breadcrumbs:
+
+| Domain    | Span name                          | Op                     | Notes                                                        |
+| --------- | ---------------------------------- | ---------------------- | ------------------------------------------------------------ |
+| queries   | `from(table)` / `rpc(fn)`          | `db.<operation>`       | as before, plus `rpc()` and `schema()` support               |
+| auth      | `auth.signInWithPassword`          | `auth.<method>`        | never captures credentials, emails or request bodies         |
+| storage   | `storage.from(bucket).upload(path)`| `storage.<method>`     | captures bucket and path identifiers only                    |
+| functions | `functions.invoke(name)`           | `functions.invoke`     |                                                              |
+| realtime  | `realtime.subscribe(topic)`        | `realtime.subscribe`   | span ends when the subscribe status callback fires           |
+
+> [!IMPORTANT]
+> Only structural identifiers are ever captured for these domains (table names, bucket names, file paths, function names, channel topics). Credentials, emails, file contents and user data are never recorded.
+
+### Per-request clients (Next.js App Router, @supabase/ssr)
+
+If you create clients per request (the `@supabase/ssr` / `createServerClient()` pattern), instrumentation must be applied to **each client**, because your Sentry config file and your application code can resolve to *different copies* of supabase-js - patching one does nothing for the other ([issue #18](https://github.com/supabase-community/sentry-integration-js/issues/18)).
+
+Use `instrumentSupabaseClient` right where you create the client:
+
+```js
+import * as Sentry from "@sentry/nextjs";
+import { instrumentSupabaseClient } from "@supabase/sentry-js-integration";
+
+export function createRequestClient() {
+  const client = createServerClient(SUPABASE_URL, SUPABASE_KEY, { cookies });
+  instrumentSupabaseClient(client, Sentry); // idempotent - never double-instruments
+  return client;
+}
+```
+
+It's safe to combine with an init-time `supabaseIntegration` (the same copy is never patched twice), and it returns a disposer that unpatches everything it wrapped. Full walkthroughs: [Next.js guide](docs/guides/nextjs.md), [SvelteKit guide](docs/guides/sveltekit.md), [Remix guide](docs/guides/remix.md), [Nuxt guide](docs/guides/nuxt.md).
+
+### Supabase Insights
+
+Spans answer "what happened in this request". Insights answer "what is happening in this app":
+
+```js
+supabaseIntegration(supabase, Sentry, { insights: true });
+```
+
+```js
+import { getSupabaseInsights, flushSupabaseInsights } from "@supabase/sentry-js-integration";
+
+getSupabaseInsights();
+// {
+//   totals: { calls: 1240, errors: 17, durationMs: 89345 },
+//   db: { tables: [{ key: "orders", calls: 400, errors: 3, avgMs: 42, p95Ms: 180, maxMs: 980, operations: { select: 380, insert: 20 } }], slowest: [...] },
+//   auth: { methods: [...] },
+//   storage: { buckets: [...] },
+//   functions: { invocations: [...] },
+//   realtime: { channels: [...] },
+// }
+```
+
+Ship it anywhere:
+
+```js
+supabaseIntegration(supabase, Sentry, {
+  insights: {
+    flushIntervalMs: 60_000, // emit as a Sentry event every minute
+    onFlush: (snapshot) => myAnalyticsEndpoint.post("/insights", snapshot),
+  },
+});
+```
+
+The aggregation layer is bounded in memory, never sends data on its own, and is the data layer for the planned hosted insights dashboard - see [docs/INSIGHTS.md](docs/INSIGHTS.md).
+
+### Debugging instrumentation
+
+If nothing shows up in Sentry (most often a supabase-js copy mismatch in server bundles), enable debug logging:
+
+```js
+supabaseIntegration(supabase, Sentry, { debug: true });
+```
+
+Or run the diagnostic CLI against your project:
+
+```sh
+npx supabase-sentry-doctor
+```
+
+It scans your Sentry setup and reports duplicate-span misconfigurations, class-copy mismatch risks, missing error capture, and whether you should be on Sentry's built-in v9 integration instead.
+
+### AI agent integrations (MCP)
+
+This package ships a Model Context Protocol server that exposes its telemetry and diagnostics as tools for AI coding agents (Cursor, Claude Code, ...):
+
+```sh
+npx supabase-observability-mcp
+```
+
+Agents can pull the live insights snapshot, diagnose a project's wiring, classify any Supabase error into an actionable taxonomy, and gate snapshots for regressions - see [docs/AGENT-INTEGRATIONS.md](docs/AGENT-INTEGRATIONS.md).
+
+### Error taxonomy
+
+Captured errors are automatically classified when a known Supabase pattern matches (Postgres codes like `42501`, PGRST codes, GoTrue messages, storage errors), carrying `error.taxonomy` with a root-cause hint and documentation URL. Insights aggregate them under `issues`:
+
+```js
+{
+  issues: [
+    {
+      category: "rls_violation",
+      errors: 41,
+      keys: [{ key: "profiles", count: 38 }],
+    },
+  ],
+  db: {
+    repeats: [{ key: "orders", calls: 40, maxInTrace: 12, n1: true }],
+  },
+}
+```
+
+`db.repeats` flags same-table operations repeated within a single trace - your N+1 candidates. The taxonomy is also available programmatically:
+
+```js
+import { classifySupabaseError } from "@supabase/sentry-js-integration";
+
+classifySupabaseError({ code: "42501", message: "new row violates row-level security policy" });
+// { category: "rls_violation", title, hint, severity, actionable, docUrl }
+```
+
+### CI regression gate
+
+Make the insights contract load-bearing: snapshot before, snapshot after, gate.
+
+```sh
+npx supabase-observability-gate baseline.json current.json
+# exit 0 = no regressions, exit 1 = p95/error regressions or new failing keys
+```
+
+```js
+// produce snapshots via onFlush or programmatically:
+import { flushSupabaseInsights } from "@supabase/sentry-js-integration";
+const snapshot = flushSupabaseInsights(Sentry);
+```
+
+### Which integration should I use?
+
+|                                                    | This package (`@supabase/sentry-js-integration`) | Sentry v9.14+ built-in |
+| -------------------------------------------------- | ------------------------------------------------ | ---------------------- |
+| Sentry SDK v7                                      | ✅ `SupabaseIntegration` class                    | ❌                     |
+| Sentry SDK v8                                      | ✅ `supabaseIntegration`                         | ❌                     |
+| Sentry SDK v9.14+                                  | ✅                                               | ✅                     |
+| Query spans, breadcrumbs, errors                   | ✅                                               | ✅                     |
+| `rpc()` / `schema()` instrumentation               | ✅                                               | ❌                     |
+| Auth / Storage / Functions / Realtime              | ✅                                               | ❌                     |
+| `sanitizeBody`, operation filters                  | ✅                                               | ❌ (`sendOperationData` only) |
+| In-app insights aggregation                        | ✅                                               | ❌                     |
+
 
 ### Removing duplicated http/fetch spans
 
@@ -265,6 +453,32 @@ Afterward build your application (`npm run build`) and start it locally (`npm ru
 
 </details>
 
+## Guides
+
+- [Next.js (App Router, Pages Router, Middleware)](docs/guides/nextjs.md) - includes the fix for [issue #18](https://github.com/supabase-community/sentry-integration-js/issues/18)
+- [SvelteKit](docs/guides/sveltekit.md)
+- [Remix](docs/guides/remix.md)
+- [Nuxt](docs/guides/nuxt.md)
+
+Strategy and project direction:
+
+- [Platform architecture](docs/PLATFORM.md) - from integration to vendor-neutral platform
+- [Supabase Insights](docs/INSIGHTS.md) - the aggregation layer and hosted product plan
+- [Strategy](docs/STRATEGY.md) - positioning vs Sentry's built-in integration, monetization ladder, open questions
+- [Roadmap](docs/ROADMAP.md)
+
+## Support & sponsorship
+
+This package is maintained as community open source. Support channels:
+
+- [GitHub issues](https://github.com/supabase-community/sentry-integration-js/issues) for bugs and feature requests
+- [Supabase Discord](https://discord.supabase.com) `#help` channel for usage questions
+- [Sentry Discord](https://discord.gg/sentry) for Sentry-side questions
+
+Companies relying on this integration in production can prioritize their needs via
+[commercial support](docs/COMMERCIAL-SUPPORT.md), and everyone can support maintenance
+through [GitHub Sponsors](https://github.com/sponsors/supabase).
+
 ## Developing
 
 Run library unit tests:
@@ -273,6 +487,12 @@ Run library unit tests:
 npm install
 npm run lint
 npm run test
+```
+
+Try the diagnostic CLI against any project:
+
+```sh
+node bin/supabase-sentry-doctor.mjs /path/to/project
 ```
 
 Run types tests for SDK v8:
