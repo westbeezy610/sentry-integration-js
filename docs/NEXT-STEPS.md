@@ -14,20 +14,20 @@ Done when: the `CI` workflow (test + lint) passes. The local suite is
 
 ## Step 2 - Map the open upstream issues to this PR
 
-The branch already resolves four of the five open issues. Comment on each so
-maintainers and watchers see it (they are the people most likely to test the
-PR):
+The branch already resolves four of the five open issues. Review-ready
+comments for each are drafted in [`docs/upstream-comments/`](../upstream-comments/README.md)
+(#18, #2, #3, #5), with a posting script that confirms each issue before it
+fires:
 
 ```sh
-gh issue comment 18 -R supabase-community/sentry-integration-js \
-  --body "Fixed in https://github.com/westbeezy610/sentry-integration-js/pull/1 via \`instrumentSupabaseClient(client, Sentry)\` - instruments per-request clients on their own supabase-js copy. Root cause: the Sentry config file and app code resolve to different copies of supabase-js in Next.js/SSR bundles, so patching one class prototype does nothing for the other. Also adds a \`debug\` option and \`npx supabase-sentry-doctor\` to diagnose it. Framework guides: docs/guides/nextjs.md."
+./docs/upstream-comments/post.sh
 ```
 
-Repeat for:
-
-- **#2** (Table Editor deep links) - resolved by `studioLinks: true`.
-- **#3** (track all Supabase servers) - resolved by the new auth/storage/functions/realtime instrumentation.
-- **#5** (Queries view adaptation) - partially addressed via the `db.operation` span attribute; say so explicitly and ask what the Queries view needs beyond it.
+Coverage: **#18** (class-copy mismatch, resolved by `instrumentSupabaseClient`
++ `debug` + doctor CLI), **#2** (Table Editor deep links via `studioLinks`),
+**#3** (all Supabase servers: auth/storage/functions/realtime + rpc/schema),
+**#5** (partially: `db.operation` attribute; the draft asks Sentry for the
+Queries-view attribute spec).
 
 Done when: all four issues have a comment linking the PR.
 
