@@ -21,6 +21,9 @@ Sentry JavaScript SDK v7 Integration that can be used to instrument Supabase Jav
 > [!IMPORTANT]
 > If you are using Sentry JavaScript SDK v8, reference [README.md](README.md) instead.
 
+> [!NOTE]
+> Since `0.4.0`, the integration also instruments `rpc()` and `schema()` queries, and - when you pass an **initialized client instance** instead of the class - auth, storage, edge functions and realtime. See the [main README](README.md) for the full options table.
+
 ## Install
 
 ```sh

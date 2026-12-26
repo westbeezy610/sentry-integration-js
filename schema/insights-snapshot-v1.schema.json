@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/supabase-community/sentry-integration-js/master/schema/insights-snapshot-v1.schema.json",
+  "title": "Supabase Insights Snapshot (v1)",
+  "description": "The data contract of @supabase/sentry-js-integration's insights layer, produced by getSupabaseInsights(), flushSupabaseInsights(), insights.onFlush, and consumed by supabase-observability-gate. Stability policy: v1 fields never break; additive changes bump the minor version and produce a v2-prefixed sibling schema.",
+  "type": "object",
+  "required": ["startedAt", "capturedAt", "totals", "db", "auth", "storage", "functions", "realtime", "issues"],
+  "additionalProperties": false,
+  "properties": {
+    "startedAt": { "type": "string", "format": "date-time", "description": "When recording started" },
+    "capturedAt": { "type": "string", "format": "date-time", "description": "When this snapshot was built" },
+    "totals": {
+      "type": "object",
+      "required": ["calls", "errors", "durationMs"],
+      "additionalProperties": false,
+      "properties": {
+        "calls": { "type": "integer", "minimum": 0 },
+        "errors": { "type": "integer", "minimum": 0 },
+        "durationMs": { "type": "number", "minimum": 0 }
+      }
+    },
+    "db": {
+      "type": "object",
+      "required": ["tables", "slowest", "repeats"],
+      "additionalProperties": false,
+      "properties": {
+        "tables": { "type": "array", "items": { "$ref": "#/$defs/record" } },
+        "slowest": { "type": "array", "items": { "$ref": "#/$defs/record" }, "maxItems": 10, "description": "Tables ranked by p95 latency" },
+        "repeats": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "required": ["key", "calls", "maxInTrace", "n1"],
+            "additionalProperties": false,
+            "properties": {
+              "key": { "type": "string" },
+              "calls": { "type": "integer", "minimum": 0 },
+              "maxInTrace": { "type": "integer", "minimum": 1, "description": "Highest count of same-table operations within a single trace" },
+              "n1": { "type": "boolean", "description": "true when maxInTrace >= 6 - likely N+1 query pattern" }
+            }
+          }
+        }
+      }
+    },
+    "auth": { "type": "object", "required": ["methods"], "additionalProperties": false, "properties": { "methods": { "type": "array", "items": { "$ref": "#/$defs/record" } } } },
+    "storage": { "type": "object", "required": ["buckets"], "additionalProperties": false, "properties": { "buckets": { "type": "array", "items": { "$ref": "#/$defs/record" } } } },
+    "functions": { "type": "object", "required": ["invocations"], "additionalProperties": false, "properties": { "invocations": { "type": "array", "items": { "$ref": "#/$defs/record" } } } },
+    "realtime": { "type": "object", "required": ["channels"], "additionalProperties": false, "properties": { "channels": { "type": "array", "items": { "$ref": "#/$defs/record" } } } },
+    "issues": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "required": ["category", "errors", "keys"],
+        "additionalProperties": false,
+        "properties": {
+          "category": { "type": "string", "description": "Supabase-native error taxonomy category (see classifySupabaseError)" },
+          "errors": { "type": "integer", "minimum": 1 },
+          "keys": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "type": "object",
+              "required": ["key", "count"],
+              "additionalProperties": false,
+              "properties": {
+                "key": { "type": "string" },
+                "count": { "type": "integer", "minimum": 1 }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "record": {
+      "type": "object",
+      "required": ["key", "calls", "errors", "operations"],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "type": "string", "maxLength": 200 },
+        "calls": { "type": "integer", "minimum": 0 },
+        "errors": { "type": "integer", "minimum": 0 },
+        "avgMs": { "type": "number", "minimum": 0 },
+        "p95Ms": { "type": "number", "minimum": 0 },
+        "maxMs": { "type": "number", "minimum": 0 },
+        "operations": {
+          "type": "object",
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        }
+      }
+    }
+  }
+}

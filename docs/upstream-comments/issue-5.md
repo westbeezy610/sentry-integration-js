@@ -1,0 +1,5 @@
+Partial progress on this from my fork — [PR #1](https://github.com/westbeezy610/sentry-integration-js/pull/1):
+
+Every query span now carries a `db.operation` attribute (`select` | `insert` | `upsert` | `update` | `delete` | `rpc`), alongside the existing `db.table`, `db.schema`, `db.url` and `db.sdk` attributes. As part of this, `rpc()` calls are instrumented at all for the first time (they previously bypassed `from()` entirely), with `rpc` treated as its own operation.
+
+What I deliberately did *not* guess: the exact attribute set the Queries view groups on. If anyone with visibility into the module can share the canonical expectations — is `db.operation` the right key, should there be a `db.system`, is the array-of-filter-strings shape for `db.query` usable or would structured data work better — I'll adapt the span payload to fit precisely, across the query spans and the new auth/storage/functions/realtime spans alike (they share the same conventions, so it's a small, uniform change).

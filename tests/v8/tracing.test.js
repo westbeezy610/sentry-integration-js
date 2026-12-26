@@ -62,6 +62,7 @@ test("Tracing", async (t) => {
             "gt(id, 20)",
             "not(id, eq.32)",
           ],
+          "db.operation": "select",
           op: "db.select",
         },
         name: "from(mock-table)",
@@ -73,6 +74,7 @@ test("Tracing", async (t) => {
           "db.body": {
             id: 42,
           },
+          "db.operation": "insert",
           op: "db.insert",
         },
         name: "from(mock-table)",
@@ -85,6 +87,7 @@ test("Tracing", async (t) => {
             id: 42,
           },
           "db.query": ["select(id,name)"],
+          "db.operation": "upsert",
           op: "db.upsert",
         },
         name: "from(mock-table)",
@@ -97,6 +100,7 @@ test("Tracing", async (t) => {
           "db.body": {
             id: 1337,
           },
+          "db.operation": "update",
           op: "db.update",
         },
         name: "from(mock-table)",
@@ -106,6 +110,7 @@ test("Tracing", async (t) => {
         attributes: {
           ...COMMON_SPAN_ATTRIBUTES,
           "db.query": ["eq(id, 42)"],
+          "db.operation": "delete",
           op: "db.delete",
         },
         name: "from(mock-table)",

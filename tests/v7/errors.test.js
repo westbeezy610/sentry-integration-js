@@ -3,6 +3,7 @@ import { deepStrictEqual, strictEqual } from "node:assert";
 import { initSentry, initSupabase } from "./mocks.js";
 
 import { SupabaseIntegration } from "../../v7.js";
+import { classifySupabaseError } from "../../taxonomy.js";
 import Supabase from "@supabase/supabase-js";
 
 test("Errors", async (t) => {
@@ -128,6 +129,7 @@ test("Errors", async (t) => {
     const expectedErr = new Error("Invalid response");
     expectedErr.code = "PGRST116";
     expectedErr.details = "Something went wrong";
+    expectedErr.taxonomy = classifySupabaseError({ code: "PGRST116", details: "Something went wrong" });
     deepStrictEqual(captureException.mock.calls[0].arguments, [
       expectedErr,
       {
